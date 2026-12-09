@@ -13,7 +13,7 @@ It does this by subclassing the sanitizer and matcher classes from [css-sanitize
 | `FontFaceAtRuleSanitizerExtender` | `Wikimedia\CSS\Sanitizer\FontFaceAtRuleSanitizer` | Widens `@font-face` |
 | `StyleRuleSanitizerExtender` | `Wikimedia\CSS\Sanitizer\StyleRuleSanitizer` | Rebuilds the rule sanitizer over this extension's selector grammar |
 
-The swap happens in `includes/Hooks/`: `PropertySanitizerHook` and `StylesheetSanitizerHook` implement TemplateStyles' hook interfaces, and `MainHooks` re-registers the `<templatestyles>` tag to support the `wrapclass` unscoping feature.
+`PropertySanitizerHook` and `StylesheetSanitizerHook` in `includes/Hooks/` swap in the subclasses. TemplateStyles owns the `<templatestyles>` tag.
 
 There is **no JavaScript and no ResourceLoader stylesheet** in this extension. It is PHP only.
 

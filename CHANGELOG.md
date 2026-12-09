@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Breaking changes
+
+- Remove `wrapclass` and both unscoping settings. Existing tags use normal TemplateStyles scoping.
+- If you enabled unscoping, follow the [upgrade steps](README.md#upgrade-from-31-or-earlier)
+  to migrate site CSS and clear cached pages and site notices.
+
 ## 3.1.0
 
 > ⚠️ If `$wgTemplateStylesExtenderEnableUnscopingSupport` is enabled, clear cached site notices
