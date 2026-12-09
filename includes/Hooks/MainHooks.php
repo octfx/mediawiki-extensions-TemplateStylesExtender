@@ -4,13 +4,16 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\TemplateStylesExtender\Hooks;
 
+use MediaWiki\Context\RequestContext;
 use MediaWiki\Extension\TemplateStyles\Hooks as TemplateStylesHooks;
 use MediaWiki\Extension\TemplateStylesExtender\TemplateStylesExtender;
 use MediaWiki\Hook\ParserFirstCallInitHook;
+use MediaWiki\MainConfigNames;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Parser\Parser;
 use MediaWiki\Parser\ParserOptions;
 use MediaWiki\Parser\PPFrame;
+use MediaWiki\ResourceLoader\Module;
 use MediaWiki\Revision\RevisionRecord;
 use MediaWiki\Title\Title;
 use MediaWiki\User\UserIdentity;
@@ -49,7 +52,8 @@ class MainHooks implements ParserFirstCallInitHook {
 		if (
 			!isset( $params['wrapclass'] ) ||
 			$options === null ||
-			!TemplateStylesExtender::getConfigValue( 'TemplateStylesExtenderEnableUnscopingSupport' )
+			!TemplateStylesExtender::getConfigValue( 'TemplateStylesExtenderEnableUnscopingSupport' ) ||
+			!self::canUnscopeWithSiteCssPolicy( $options )
 		) {
 			return $getOutput();
 		}
@@ -88,6 +92,17 @@ class MainHooks implements ParserFirstCallInitHook {
 
 	private static function getParserOptions( Parser $parser ): ?ParserOptions {
 		return $parser->getOptions();
+	}
+
+	private static function canUnscopeWithSiteCssPolicy( ParserOptions $options ): bool {
+		$outputPage = RequestContext::getMain()->getOutput();
+		$messageMayBeReusedOnRestrictedPages = $options->getInterfaceMessage();
+		$siteCssAllowedOnRestrictedPages = $outputPage->getConfig()->get(
+			MainConfigNames::AllowSiteCSSOnRestrictedPages
+		);
+
+		return ( !$messageMayBeReusedOnRestrictedPages || $siteCssAllowedOnRestrictedPages ) &&
+			$outputPage->getAllowedModules( Module::TYPE_STYLES ) >= Module::ORIGIN_USER_SITEWIDE;
 	}
 
 	private static function getTitle( PPFrame $frame ): Title {

@@ -69,6 +69,11 @@ Three things to weigh before enabling it:
   the template's last editor.
 * **It is potentially expensive.** Each `wrapclass` tag costs a lookup of the last editor of
   the page the tag sits on, plus a rights check.
+* **Interface messages share parsed output across pages.** If
+  `$wgAllowSiteCSSOnRestrictedPages` is false, `wrapclass` has no effect in interface messages
+  such as the site notice, even on unrestricted pages. Otherwise a cached notice could style
+  restricted pages. When the setting is true, interface messages may unscope on restricted pages.
+  Clear cached site notices on upgrade, or wait up to ten minutes for them to expire.
 
 ## Contributing
 

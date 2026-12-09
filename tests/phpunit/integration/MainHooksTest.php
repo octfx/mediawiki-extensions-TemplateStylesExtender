@@ -4,12 +4,20 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\TemplateStylesExtender\Tests\Integration;
 
+use MediaWiki\Context\DerivativeContext;
+use MediaWiki\Context\RequestContext;
+use MediaWiki\MediaWikiServices;
+use MediaWiki\Output\OutputPage;
 use MediaWiki\Parser\ParserOptions;
 use MediaWiki\Parser\ParserOutput;
+use MediaWiki\ResourceLoader\Module;
 use MediaWiki\Revision\RevisionRecord;
+use MediaWiki\Skin\Skin;
+use MediaWiki\Skin\SkinFallback;
 use MediaWiki\Title\Title;
 use MediaWiki\User\User;
 use MediaWikiIntegrationTestCase;
+use ReflectionMethod;
 
 /**
  * MainHooks re-registers the <templatestyles> tag so a `wrapclass` attribute can unscope
@@ -71,6 +79,8 @@ class MainHooksTest extends MediaWikiIntegrationTestCase {
 	private const UNSCOPE_RIGHT = 'templatestyles-unscope';
 	private const UNSCOPE_GROUP = 'templatestyles-unscopers';
 
+	private ?OutputPage $mainOutputPage = null;
+
 	protected function setUp(): void {
 		parent::setUp();
 
@@ -85,6 +95,11 @@ class MainHooksTest extends MediaWikiIntegrationTestCase {
 		// implementation that read the stylesheet's editor instead is caught either way;
 		// only which cases fail changes.
 		$this->savePage( self::STYLES_PAGE, '.foo { color: red }', $this->unprivilegedUser() );
+	}
+
+	protected function tearDown(): void {
+		$this->restoreMainOutputPage();
+		parent::tearDown();
 	}
 
 	/** Holds editinterface, the default $wgTemplateStylesExtenderUnscopingPermission. */
@@ -310,6 +325,111 @@ class MainHooksTest extends MediaWikiIntegrationTestCase {
 		$this->assertStringContainsString( self::SCOPED, $disabled );
 		$this->assertStringNotContainsString( self::UNSCOPED, $disabled );
 		$this->assertStringNotContainsString( 'class="error"', $disabled );
+	}
+
+	/** @dataProvider provideRestrictedPageSettings */
+	public function testWrapclassOnARestrictedPageFollowsAllowSiteCSSOnRestrictedPages( bool $allowSiteCss ): void {
+		$this->restrictMainOutputPage( $allowSiteCss );
+		$restricted = $this->parseOnHost( $this->selfClosingTag(), $this->privilegedUser() );
+
+		$this->restoreMainOutputPage();
+		$unrestricted = $this->parseOnHost(
+			$this->selfClosingTag(),
+			$this->privilegedUser(),
+			self::OTHER_HOST_PAGE
+		);
+
+		$html = $restricted->getContentHolderText();
+		$this->assertStringContainsString( $allowSiteCss ? self::UNSCOPED : self::SCOPED, $html );
+		$this->assertStringNotContainsString( $allowSiteCss ? self::SCOPED : self::UNSCOPED, $html );
+		$this->assertFellThroughSilently( $restricted );
+
+		$this->assertStringContainsString(
+			self::UNSCOPED,
+			$unrestricted->getContentHolderText(),
+			'the fixture must unscope on an unrestricted page, or the restricted half proves nothing'
+		);
+	}
+
+	public static function provideRestrictedPageSettings(): array {
+		return [
+			'$wgAllowSiteCSSOnRestrictedPages off: unscoped CSS is dropped like site CSS' => [ false ],
+			'$wgAllowSiteCSSOnRestrictedPages on: unscoped CSS is allowed like site CSS' => [ true ],
+		];
+	}
+
+	/** @dataProvider provideNoticeCacheSettings */
+	public function testCachedNoticeRespectsTheSiteCssPolicy( bool $allowSiteCss, bool $restrictedFirst ): void {
+		$this->overrideConfigValue( 'AllowSiteCSSOnRestrictedPages', $allowSiteCss );
+		$this->overrideConfigValue(
+			'SiteNotice',
+			$this->selfClosingTag() . '<!--' . uniqid( 'tse-', true ) . '-->'
+		);
+		$this->savePage( self::HOST_PAGE, $this->selfClosingTag(), $this->privilegedUser() );
+
+		$mainContext = RequestContext::getMain();
+		$this->mainOutputPage = $mainContext->getOutput();
+		$context = new DerivativeContext( $mainContext );
+		$context->setConfig( MediaWikiServices::getInstance()->getMainConfig() );
+		$context->setTitle( Title::newFromText( self::HOST_PAGE ) );
+		$skin = new SkinFallback();
+		$skin->setContext( $context );
+		$notice = new ReflectionMethod( Skin::class, 'getCachedNotice' );
+
+		try {
+			$notices = [];
+			foreach ( [ $restrictedFirst, !$restrictedFirst ] as $restricted ) {
+				$outputPage = new OutputPage( $context );
+				$context->setOutput( $outputPage );
+				$mainContext->setOutput( $outputPage );
+				if ( $restricted ) {
+					$outputPage->disallowUserJs();
+				}
+				$notices[] = $notice->invoke( $skin, 'default' );
+			}
+
+			$this->assertSame( $notices[0], $notices[1], 'the second page reuses the first notice' );
+			$this->assertStringContainsString( $allowSiteCss ? self::UNSCOPED : self::SCOPED, $notices[1] );
+			$this->assertStringNotContainsString( $allowSiteCss ? self::SCOPED : self::UNSCOPED, $notices[1] );
+		} finally {
+			$this->restoreMainOutputPage();
+		}
+	}
+
+	public static function provideNoticeCacheSettings(): array {
+		return [
+			'site CSS off, normal first' => [ false, false ],
+			'site CSS off, restricted first' => [ false, true ],
+			'site CSS on, normal first' => [ true, false ],
+			'site CSS on, restricted first' => [ true, true ],
+		];
+	}
+
+	public function testStricterStyleRestrictionWinsOverSiteCssSetting(): void {
+		$this->restrictMainOutputPage( true );
+		RequestContext::getMain()->getOutput()->reduceAllowedModules( Module::TYPE_STYLES, Module::ORIGIN_NONE );
+		$html = $this->parseOnHost( $this->selfClosingTag(), $this->privilegedUser() )->getContentHolderText();
+		$this->assertStringContainsString( self::SCOPED, $html );
+		$this->assertStringNotContainsString( self::UNSCOPED, $html );
+	}
+
+	private function restrictMainOutputPage( bool $allowSiteCss ): void {
+		$this->overrideConfigValue( 'AllowSiteCSSOnRestrictedPages', $allowSiteCss );
+
+		$context = new DerivativeContext( RequestContext::getMain() );
+		$context->setConfig( MediaWikiServices::getInstance()->getMainConfig() );
+		$outputPage = new OutputPage( $context );
+		$outputPage->disallowUserJs();
+
+		$this->mainOutputPage = RequestContext::getMain()->getOutput();
+		RequestContext::getMain()->setOutput( $outputPage );
+	}
+
+	private function restoreMainOutputPage(): void {
+		if ( $this->mainOutputPage !== null ) {
+			RequestContext::getMain()->setOutput( $this->mainOutputPage );
+			$this->mainOutputPage = null;
+		}
 	}
 
 	/**
