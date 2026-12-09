@@ -1,12 +1,16 @@
 # Changelog
 
-## Unreleased
+## 3.2.0
 
 ### Breaking changes
 
 - Remove `wrapclass` and both unscoping settings. Existing tags use normal TemplateStyles scoping.
 - If you enabled unscoping, follow the [upgrade steps](README.md#upgrade-from-31-or-earlier)
   to migrate site CSS and clear cached pages and site notices.
+
+### Compatibility
+
+- Avoid version-specific TemplateStyles hook APIs.
 
 ## 3.1.0
 
@@ -20,10 +24,6 @@
   login.
 - `wrapclass` respects each page's style restrictions. Explicitly enabling site CSS on
   restricted pages still allows unscoped interface-message CSS when the page permits it.
-
-### Compatibility
-
-- Support TemplateStyles' instance hook methods on MediaWiki master.
 
 ## 3.0.0
 
