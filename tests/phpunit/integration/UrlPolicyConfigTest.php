@@ -5,9 +5,9 @@ declare( strict_types=1 );
 namespace MediaWiki\Extension\TemplateStylesExtender\Tests\Integration;
 
 use MediaWiki\Extension\TemplateStyles\Hooks as TemplateStylesHooks;
-use MediaWikiIntegrationTestCase;
 use ReflectionClass;
-use Wikimedia\CSS\Parser\Parser as CSSParser;
+
+require_once __DIR__ . '/TemplateStylesSanitizerTestCase.php';
 
 /**
  * The properties this extension adds must honour the wiki's $wgTemplateStylesAllowedUrls,
@@ -26,7 +26,7 @@ use Wikimedia\CSS\Parser\Parser as CSSParser;
  * @covers \MediaWiki\Extension\TemplateStylesExtender\MatcherFactoryExtender
  * @covers \MediaWiki\Extension\TemplateStylesExtender\TemplateStylesExtender
  */
-class UrlPolicyConfigTest extends MediaWikiIntegrationTestCase {
+class UrlPolicyConfigTest extends TemplateStylesSanitizerTestCase {
 
 	private const ALLOWED = 'https://allowed.example';
 	private const BLOCKED = 'https://blocked.example';
@@ -75,11 +75,8 @@ class UrlPolicyConfigTest extends MediaWikiIntegrationTestCase {
 	}
 
 	private function isAccepted( string $declaration ): bool {
-		$sanitizer = TemplateStylesHooks::getSanitizer( 'mw-parser-output' );
-		$sanitizer->clearSanitizationErrors();
-		$sanitizer->sanitize( CSSParser::newFromString( ".test { $declaration }" )->parseStylesheet() );
-
-		return $sanitizer->getSanitizationErrors() === [];
+		[ $accepted ] = $this->sanitizeStylesheet( ".test { $declaration }" );
+		return $accepted;
 	}
 
 	/**
@@ -96,11 +93,7 @@ class UrlPolicyConfigTest extends MediaWikiIntegrationTestCase {
 	 * @dataProvider provideResolutionSlotPayloads
 	 */
 	public function testResolutionSlotRejectsSubstitution( string $declarations ): void {
-		$sanitizer = TemplateStylesHooks::getSanitizer( 'mw-parser-output' );
-		$sanitizer->clearSanitizationErrors();
-		$output = (string)$sanitizer->sanitize(
-			CSSParser::newFromString( ".test { $declarations }" )->parseStylesheet()
-		);
+		[ , $output, $messages ] = $this->sanitizeStylesheet( ".test { $declarations }" );
 
 		$this->assertStringNotContainsString(
 			'background-image',
@@ -109,7 +102,7 @@ class UrlPolicyConfigTest extends MediaWikiIntegrationTestCase {
 		);
 		$this->assertNotSame(
 			[],
-			$sanitizer->getSanitizationErrors(),
+			$messages,
 			'the editor must be told why, not have the rule vanish silently'
 		);
 	}
@@ -161,15 +154,12 @@ class UrlPolicyConfigTest extends MediaWikiIntegrationTestCase {
 	 */
 	public function testMathFunctionsAreAllowedInTheDensitySlot(): void {
 		$ok = self::ALLOWED . '/i.png';
-		$sanitizer = TemplateStylesHooks::getSanitizer( 'mw-parser-output' );
-		$sanitizer->clearSanitizationErrors();
-		$output = (string)$sanitizer->sanitize(
-			CSSParser::newFromString( ".test { background-image: image-set(\"$ok\" calc(1dppx * 2)) }" )
-				->parseStylesheet()
+		[ , $output, $messages ] = $this->sanitizeStylesheet(
+			".test { background-image: image-set(\"$ok\" calc(1dppx * 2)) }"
 		);
 
 		$this->assertStringContainsString( 'background-image', $output );
-		$this->assertSame( [], $sanitizer->getSanitizationErrors() );
+		$this->assertSame( [], $messages );
 	}
 
 	/**

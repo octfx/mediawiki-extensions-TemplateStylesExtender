@@ -4,12 +4,12 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\TemplateStylesExtender\Tests\Integration;
 
-use MediaWiki\Extension\TemplateStyles\Hooks as TemplateStylesHooks;
 use MediaWiki\Extension\TemplateStyles\TemplateStylesMatcherFactory;
-use MediaWikiIntegrationTestCase;
 use Wikimedia\CSS\Parser\Parser as CSSParser;
 use Wikimedia\CSS\Sanitizer\StylePropertySanitizer;
 use Wikimedia\CSS\Sanitizer\StyleRuleSanitizer;
+
+require_once __DIR__ . '/TemplateStylesSanitizerTestCase.php';
 
 /**
  * This extension may accept more than css-sanitizer does. It must never accept less.
@@ -23,14 +23,11 @@ use Wikimedia\CSS\Sanitizer\StyleRuleSanitizer;
  * @covers \MediaWiki\Extension\TemplateStylesExtender\MatcherFactoryExtender
  * @covers \MediaWiki\Extension\TemplateStylesExtender\StylePropertySanitizerExtender
  */
-class NotNarrowerThanUpstreamTest extends MediaWikiIntegrationTestCase {
+class NotNarrowerThanUpstreamTest extends TemplateStylesSanitizerTestCase {
 
 	private function acceptedByExtension( string $declaration ): bool {
-		$sanitizer = TemplateStylesHooks::getSanitizer( 'mw-parser-output' );
-		$sanitizer->clearSanitizationErrors();
-		$sanitizer->sanitize( CSSParser::newFromString( ".test { $declaration }" )->parseStylesheet() );
-
-		return $sanitizer->getSanitizationErrors() === [];
+		[ $accepted ] = $this->sanitizeStylesheet( ".test { $declaration }" );
+		return $accepted;
 	}
 
 	private function acceptedByUpstream( string $declaration ): bool {
@@ -60,11 +57,8 @@ class NotNarrowerThanUpstreamTest extends MediaWikiIntegrationTestCase {
 	}
 
 	private function selectorAcceptedByExtension( string $selector ): bool {
-		$sanitizer = TemplateStylesHooks::getSanitizer( 'mw-parser-output' );
-		$sanitizer->clearSanitizationErrors();
-		$sanitizer->sanitize( CSSParser::newFromString( "$selector { color: red }" )->parseStylesheet() );
-
-		return $sanitizer->getSanitizationErrors() === [];
+		[ $accepted ] = $this->sanitizeStylesheet( "$selector { color: red }" );
+		return $accepted;
 	}
 
 	private function selectorAcceptedByUpstream( string $selector ): bool {

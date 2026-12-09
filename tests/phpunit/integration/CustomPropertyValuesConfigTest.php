@@ -5,9 +5,9 @@ declare( strict_types=1 );
 namespace MediaWiki\Extension\TemplateStylesExtender\Tests\Integration;
 
 use MediaWiki\Extension\TemplateStyles\Hooks as TemplateStylesHooks;
-use MediaWikiIntegrationTestCase;
 use ReflectionClass;
-use Wikimedia\CSS\Parser\Parser as CSSParser;
+
+require_once __DIR__ . '/TemplateStylesSanitizerTestCase.php';
 
 /**
  * $wgTemplateStylesExtenderExtendCustomPropertiesValues turns off the var() this extension
@@ -25,7 +25,7 @@ use Wikimedia\CSS\Parser\Parser as CSSParser;
  * @covers \MediaWiki\Extension\TemplateStylesExtender\MatcherFactoryExtender
  * @covers \MediaWiki\Extension\TemplateStylesExtender\TemplateStylesExtender
  */
-class CustomPropertyValuesConfigTest extends MediaWikiIntegrationTestCase {
+class CustomPropertyValuesConfigTest extends TemplateStylesSanitizerTestCase {
 
 	/**
 	 * TemplateStyles memoises these in private statics it never invalidates, so the override
@@ -56,13 +56,10 @@ class CustomPropertyValuesConfigTest extends MediaWikiIntegrationTestCase {
 	}
 
 	private function isAccepted( string $declaration ): bool {
-		$sanitizer = TemplateStylesHooks::getSanitizer( 'mw-parser-output' );
-		$sanitizer->clearSanitizationErrors();
-		$output = $sanitizer->sanitize( CSSParser::newFromString( ".test { $declaration }" )->parseStylesheet() );
+		[ $accepted, $output ] = $this->sanitizeStylesheet( ".test { $declaration }" );
 
 		// As in CssCorpusTest: no error is not the same as kept.
-		return $sanitizer->getSanitizationErrors() === []
-			&& str_contains( (string)$output, explode( ':', $declaration, 2 )[0] );
+		return $accepted && str_contains( $output, explode( ':', $declaration, 2 )[0] );
 	}
 
 	/**

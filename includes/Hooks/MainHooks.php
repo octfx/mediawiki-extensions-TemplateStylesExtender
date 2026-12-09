@@ -4,8 +4,8 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\TemplateStylesExtender\Hooks;
 
+use LogicException;
 use MediaWiki\Context\RequestContext;
-use MediaWiki\Extension\TemplateStyles\Hooks as TemplateStylesHooks;
 use MediaWiki\Extension\TemplateStylesExtender\TemplateStylesExtender;
 use MediaWiki\Hook\ParserFirstCallInitHook;
 use MediaWiki\MainConfigNames;
@@ -27,8 +27,18 @@ class MainHooks implements ParserFirstCallInitHook {
 	 * @inheritDoc
 	 */
 	public function onParserFirstCallInit( $parser ) {
-		// Hijack the templatestyles tag
-		$parser->setHook( 'templatestyles', [ __CLASS__, 'handleTag' ] );
+		$delegate = null;
+		$delegate = $parser->setHook(
+			'templatestyles',
+			static function (
+				?string $text, array $params, Parser $parser, PPFrame $frame
+			) use ( &$delegate ): string {
+				if ( $delegate === null ) {
+					throw new LogicException( 'TemplateStyles must register its tag handler first.' );
+				}
+				return self::handleTag( $text, $params, $parser, $frame, $delegate );
+			}
+		);
 	}
 
 	/**
@@ -37,16 +47,15 @@ class MainHooks implements ParserFirstCallInitHook {
 	 *
 	 * Note this is a potentially expensive operation, as a lookup for the user of the current revision is done.
 	 * The unscoping will only happen, if the editor of the current revision has the rights to do so
-	 *
-	 * @inheritDoc TemplateStylesHooks::handleTag()
 	 */
-	public static function handleTag( ?string $text, array $params, Parser $parser, PPFrame $frame ): string {
+	private static function handleTag(
+		?string $text, array $params, Parser $parser, PPFrame $frame, callable $delegate
+	): string {
 		// The parser passes null for a self-closing `<templatestyles />`, which is the
-		// normal usage. TemplateStylesHooks::handleTag() ignores the tag content but
-		// documents the parameter as `string`, so normalise null away before delegating.
+		// normal usage. TemplateStyles ignores the tag content but expects a string.
 		$text ??= '';
 
-		$getOutput = static fn () => TemplateStylesHooks::handleTag( $text, $params, $parser, $frame );
+		$getOutput = static fn () => $delegate( $text, $params, $parser, $frame );
 		$options = self::getParserOptions( $parser );
 
 		if (
@@ -84,7 +93,7 @@ class MainHooks implements ParserFirstCallInitHook {
 		$wrapClass = $options->getWrapOutputClass();
 		$options->setOption( 'wrapclass', $params['wrapclass'] );
 
-		$out = TemplateStylesHooks::handleTag( $text, $params, $parser, $frame );
+		$out = $getOutput();
 		$options->setOption( 'wrapclass', $wrapClass );
 
 		return $out;
@@ -133,7 +142,6 @@ class MainHooks implements ParserFirstCallInitHook {
 	/**
 	 * Format an error in the `<templatestyles>` tag
 	 *
-	 * @see TemplateStylesHooks::formatTagError()
 	 * @param Parser $parser
 	 * @param string $key Message key
 	 * @param string|int|float ...$params Message parameters

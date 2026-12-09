@@ -4,20 +4,15 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\TemplateStylesExtender\Tests\Integration;
 
-use MediaWiki\Extension\TemplateStyles\Hooks as TemplateStylesHooks;
 use MediaWiki\Extension\TemplateStylesExtender\TemplateStylesExtender;
-use MediaWikiIntegrationTestCase;
-use Wikimedia\CSS\Parser\Parser as CSSParser;
+
+require_once __DIR__ . '/TemplateStylesSanitizerTestCase.php';
 
 /**
  * Every CSS declaration this extension is meant to affect, asserted against the sanitizer
  * TemplateStyles builds in production.
  *
- * Always obtain it from TemplateStylesHooks::getSanitizer(), never by hand. A hand-built
- * factory does not reproduce production -- when setVarEnabled() is called relative to the
- * first matcher use changes what is accepted, and TemplateStyles' URL policy is not
- * exercised at all -- and only the real hook chain catches an override that is never
- * wired in.
+ * The content handler runs TemplateStyles' hook chain, including its URL policy.
  *
  * @group TemplateStylesExtender
  * @covers \MediaWiki\Extension\TemplateStylesExtender\Hooks\PropertySanitizerHook
@@ -26,7 +21,7 @@ use Wikimedia\CSS\Parser\Parser as CSSParser;
  * @covers \MediaWiki\Extension\TemplateStylesExtender\StylePropertySanitizerExtender
  * @covers \MediaWiki\Extension\TemplateStylesExtender\TemplateStylesExtender
  */
-class CssCorpusTest extends MediaWikiIntegrationTestCase {
+class CssCorpusTest extends TemplateStylesSanitizerTestCase {
 
 	/**
 	 * The corpus below was measured with both custom-property options enabled, which are
@@ -64,17 +59,11 @@ class CssCorpusTest extends MediaWikiIntegrationTestCase {
 	 * @param string $mustSurvive Text that has to appear in the sanitized output
 	 */
 	private function sanitizes( string $css, string $mustSurvive ): bool {
-		// getSanitizer() memoises, so the same instance returns every call and errors
-		// accumulate. Without clearing, every check after the first failure looks failed.
-		$sanitizer = TemplateStylesHooks::getSanitizer( 'mw-parser-output' );
-		$sanitizer->clearSanitizationErrors();
-
-		$output = $sanitizer->sanitize( CSSParser::newFromString( $css )->parseStylesheet() );
+		[ $accepted, $output ] = $this->sanitizeStylesheet( $css );
 
 		// No error is not the same as kept: a declaration can be dropped silently.
 		// Require both so a case cannot pass vacuously.
-		return $sanitizer->getSanitizationErrors() === []
-			&& str_contains( (string)$output, trim( $mustSurvive ) );
+		return $accepted && str_contains( $output, trim( $mustSurvive ) );
 	}
 
 	/**
@@ -85,13 +74,9 @@ class CssCorpusTest extends MediaWikiIntegrationTestCase {
 	 * editor is told nothing.
 	 */
 	public function testInvalidNeighbourStillReportsAnError(): void {
-		$sanitizer = TemplateStylesHooks::getSanitizer( 'mw-parser-output' );
-		$sanitizer->clearSanitizationErrors();
-		$sanitizer->sanitize(
-			CSSParser::newFromString( '.a { color: notacolor; --x: 1px }' )->parseStylesheet()
-		);
+		[ , , $messages ] = $this->sanitizeStylesheet( '.a { color: notacolor; --x: 1px }' );
 
-		$this->assertCount( 1, $sanitizer->getSanitizationErrors(),
+		$this->assertCount( 1, $messages,
 			'the invalid color should still be reported after the custom property is sanitized' );
 	}
 

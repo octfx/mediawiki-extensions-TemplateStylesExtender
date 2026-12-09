@@ -371,11 +371,8 @@ class TemplateStylesExtender {
 	 * another name, so disallowing one has to take the other.
 	 */
 	public static function removeDisallowedProperties( StylePropertySanitizer $sanitizer ): void {
-		// TemplateStyles' own setting, read from its config registry so a failure is not
-		// reported against this extension's.
 		$disallowed = MediaWikiServices::getInstance()
-			->getConfigFactory()
-			->makeConfig( 'templatestyles' )
+			->getMainConfig()
 			->get( 'TemplateStylesDisallowedProperties' );
 
 		if ( !$disallowed ) {

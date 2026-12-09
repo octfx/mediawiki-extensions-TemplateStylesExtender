@@ -12,8 +12,6 @@ use MediaWiki\Parser\ParserOptions;
 use MediaWiki\Parser\ParserOutput;
 use MediaWiki\ResourceLoader\Module;
 use MediaWiki\Revision\RevisionRecord;
-use MediaWiki\Skin\Skin;
-use MediaWiki\Skin\SkinFallback;
 use MediaWiki\Title\Title;
 use MediaWiki\User\User;
 use MediaWikiIntegrationTestCase;
@@ -372,9 +370,9 @@ class MainHooksTest extends MediaWikiIntegrationTestCase {
 		$context = new DerivativeContext( $mainContext );
 		$context->setConfig( MediaWikiServices::getInstance()->getMainConfig() );
 		$context->setTitle( Title::newFromText( self::HOST_PAGE ) );
-		$skin = new SkinFallback();
+		$skin = $this->getServiceContainer()->getSkinFactory()->makeSkin( 'fallback' );
 		$skin->setContext( $context );
-		$notice = new ReflectionMethod( Skin::class, 'getCachedNotice' );
+		$notice = new ReflectionMethod( $skin, 'getCachedNotice' );
 
 		try {
 			$notices = [];

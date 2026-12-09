@@ -5,9 +5,9 @@ declare( strict_types=1 );
 namespace MediaWiki\Extension\TemplateStylesExtender\Tests\Integration;
 
 use MediaWiki\Extension\TemplateStyles\Hooks as TemplateStylesHooks;
-use MediaWikiIntegrationTestCase;
 use ReflectionClass;
-use Wikimedia\CSS\Parser\Parser as CSSParser;
+
+require_once __DIR__ . '/TemplateStylesSanitizerTestCase.php';
 
 /**
  * $wgTemplateStylesExtenderAllowExternalResourcesInCustomProperties (#45) lifts the
@@ -19,7 +19,7 @@ use Wikimedia\CSS\Parser\Parser as CSSParser;
  * @covers \MediaWiki\Extension\TemplateStylesExtender\Hooks\PropertySanitizerHook
  * @covers \MediaWiki\Extension\TemplateStylesExtender\StylePropertySanitizerExtender
  */
-class AllowExternalResourcesConfigTest extends MediaWikiIntegrationTestCase {
+class AllowExternalResourcesConfigTest extends TemplateStylesSanitizerTestCase {
 
 	/**
 	 * TemplateStyles memoises its factory and sanitizers in private statics it never
@@ -55,12 +55,8 @@ class AllowExternalResourcesConfigTest extends MediaWikiIntegrationTestCase {
 	}
 
 	private function sanitizes( string $css, string $mustSurvive ): bool {
-		$sanitizer = TemplateStylesHooks::getSanitizer( 'mw-parser-output' );
-		$sanitizer->clearSanitizationErrors();
-		$output = $sanitizer->sanitize( CSSParser::newFromString( $css )->parseStylesheet() );
-
-		return $sanitizer->getSanitizationErrors() === []
-			&& str_contains( (string)$output, trim( $mustSurvive ) );
+		[ $accepted, $output ] = $this->sanitizeStylesheet( $css );
+		return $accepted && str_contains( $output, trim( $mustSurvive ) );
 	}
 
 	private function setFlag( bool $on ): void {
@@ -101,11 +97,9 @@ class AllowExternalResourcesConfigTest extends MediaWikiIntegrationTestCase {
 		$this->setFlag( true );
 
 		$css = '.a { --x: url("https://blocked.example/evil.png"); mask-image: var(--x) }';
-		$sanitizer = TemplateStylesHooks::getSanitizer( 'mw-parser-output' );
-		$sanitizer->clearSanitizationErrors();
-		$out = (string)$sanitizer->sanitize( CSSParser::newFromString( $css )->parseStylesheet() );
+		[ , $out, $messages ] = $this->sanitizeStylesheet( $css );
 
-		$this->assertSame( [], $sanitizer->getSanitizationErrors() );
+		$this->assertSame( [], $messages );
 		$this->assertStringContainsString( 'blocked.example/evil.png', $out,
 			'with the flag on the blocked URL survives in the custom property' );
 		$this->assertStringContainsString( 'mask-image:var(--x)', str_replace( ' ', '', $out ) );

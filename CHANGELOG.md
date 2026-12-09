@@ -13,6 +13,10 @@
 - `wrapclass` respects each page's style restrictions. Explicitly enabling site CSS on
   restricted pages still allows unscoped interface-message CSS when the page permits it.
 
+### Compatibility
+
+- Support TemplateStyles' instance hook methods on MediaWiki master.
+
 ## 3.0.0
 
 > ⚠️ **Requires MediaWiki 1.43.9 or newer.** Support for css-sanitizer 5.5.0 is dropped, and

@@ -5,9 +5,9 @@ declare( strict_types=1 );
 namespace MediaWiki\Extension\TemplateStylesExtender\Tests\Integration;
 
 use MediaWiki\Extension\TemplateStyles\Hooks as TemplateStylesHooks;
-use MediaWikiIntegrationTestCase;
 use ReflectionClass;
-use Wikimedia\CSS\Parser\Parser as CSSParser;
+
+require_once __DIR__ . '/TemplateStylesSanitizerTestCase.php';
 
 /**
  * TemplateStyles applies `$wgTemplateStylesDisallowedProperties` and
@@ -23,7 +23,7 @@ use Wikimedia\CSS\Parser\Parser as CSSParser;
  * @covers \MediaWiki\Extension\TemplateStylesExtender\Hooks\StylesheetSanitizerHook
  * @covers \MediaWiki\Extension\TemplateStylesExtender\TemplateStylesExtender
  */
-class DisallowedListsConfigTest extends MediaWikiIntegrationTestCase {
+class DisallowedListsConfigTest extends TemplateStylesSanitizerTestCase {
 
 	/**
 	 * TemplateStyles memoises its matcher factory and sanitizers in private statics and
@@ -53,13 +53,8 @@ class DisallowedListsConfigTest extends MediaWikiIntegrationTestCase {
 
 	/** @param string $css A complete rule or at-rule */
 	private function survives( string $css, string $mustSurvive ): bool {
-		$sanitizer = TemplateStylesHooks::getSanitizer( 'mw-parser-output' );
-		$sanitizer->clearSanitizationErrors();
-
-		$output = $sanitizer->sanitize( CSSParser::newFromString( $css )->parseStylesheet() );
-
-		return $sanitizer->getSanitizationErrors() === []
-			&& str_contains( (string)$output, $mustSurvive );
+		[ $accepted, $output ] = $this->sanitizeStylesheet( $css );
+		return $accepted && str_contains( $output, $mustSurvive );
 	}
 
 	/**

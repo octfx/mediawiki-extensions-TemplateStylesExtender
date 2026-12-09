@@ -4,9 +4,7 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\TemplateStylesExtender\Tests\Integration;
 
-use MediaWiki\Extension\TemplateStyles\Hooks as TemplateStylesHooks;
-use MediaWikiIntegrationTestCase;
-use Wikimedia\CSS\Parser\Parser as CSSParser;
+require_once __DIR__ . '/TemplateStylesSanitizerTestCase.php';
 
 /**
  * Every selector this extension is meant to affect, asserted against the sanitizer
@@ -28,20 +26,12 @@ use Wikimedia\CSS\Parser\Parser as CSSParser;
  * @covers \MediaWiki\Extension\TemplateStylesExtender\MatcherFactoryExtender
  * @covers \MediaWiki\Extension\TemplateStylesExtender\StyleRuleSanitizerExtender
  */
-class CssSelectorCorpusTest extends MediaWikiIntegrationTestCase {
+class CssSelectorCorpusTest extends TemplateStylesSanitizerTestCase {
 
 	/** @return array{0:bool,1:string} accepted, and the sanitized stylesheet */
 	private function sanitize( string $selector ): array {
-		// getSanitizer() memoises, so the same instance returns every call and errors
-		// accumulate. Without clearing, every check after the first failure looks failed.
-		$sanitizer = TemplateStylesHooks::getSanitizer( 'mw-parser-output' );
-		$sanitizer->clearSanitizationErrors();
-
-		$output = (string)$sanitizer->sanitize(
-			CSSParser::newFromString( "$selector { color: red }" )->parseStylesheet()
-		);
-
-		return [ $sanitizer->getSanitizationErrors() === [] && $output !== '', $output ];
+		[ $accepted, $output ] = $this->sanitizeStylesheet( "$selector { color: red }" );
+		return [ $accepted && $output !== '', $output ];
 	}
 
 	private function isAccepted( string $selector ): bool {
@@ -191,11 +181,8 @@ class CssSelectorCorpusTest extends MediaWikiIntegrationTestCase {
 	 * @dataProvider provideNestedAtRules
 	 */
 	public function testAcceptedInsideAtRules( string $css, bool $accepted ): void {
-		$sanitizer = TemplateStylesHooks::getSanitizer( 'mw-parser-output' );
-		$sanitizer->clearSanitizationErrors();
-		$output = (string)$sanitizer->sanitize( CSSParser::newFromString( $css )->parseStylesheet() );
-
-		$this->assertSame( $accepted, $sanitizer->getSanitizationErrors() === [] && $output !== '', $css );
+		[ $sanitized, $output ] = $this->sanitizeStylesheet( $css );
+		$this->assertSame( $accepted, $sanitized && $output !== '', $css );
 	}
 
 	public static function provideNestedAtRules(): array {
